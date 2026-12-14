@@ -11,16 +11,77 @@ const categoryEmoji = {
   Pantry: "🥫",
   Freezer: "🧊",
 };
+const commonItems = [
+  { name: "Avocados", category: "Produce", emoji: "🥑" },
+  { name: "Baby spinach", category: "Produce", emoji: "🥬" },
+  { name: "Bananas", category: "Produce", emoji: "🍌" },
+  { name: "Blueberries", category: "Produce", emoji: "🫐" },
+  { name: "Carrots", category: "Produce", emoji: "🥕" },
+  { name: "Cherry tomatoes", category: "Produce", emoji: "🍅" },
+  { name: "Eggs", category: "Dairy", emoji: "🥚" },
+  { name: "Greek yogurt", category: "Dairy", emoji: "🥣" },
+  { name: "Whole milk", category: "Dairy", emoji: "🥛" },
+  { name: "Parmesan", category: "Dairy", emoji: "🧀" },
+  { name: "Sourdough", category: "Pantry", emoji: "🍞" },
+  { name: "Pasta", category: "Pantry", emoji: "🍝" },
+  { name: "Rice", category: "Pantry", emoji: "🍚" },
+  { name: "Frozen peas", category: "Freezer", emoji: "🫛" },
+];
+const recipes = [
+  {
+    name: "Green goodness toast",
+    emoji: "🥑",
+    minutes: 10,
+    ingredients: [
+      { name: "Avocado", matches: ["avocado"] },
+      { name: "Spinach", matches: ["spinach"] },
+      { name: "Sourdough", matches: ["sourdough", "bread"] },
+    ],
+  },
+  {
+    name: "Tomato parmesan pasta",
+    emoji: "🍝",
+    minutes: 20,
+    ingredients: [
+      { name: "Tomatoes", matches: ["tomato"] },
+      { name: "Parmesan", matches: ["parmesan"] },
+      { name: "Pasta", matches: ["pasta"] },
+    ],
+  },
+  {
+    name: "Strawberry yogurt bowl",
+    emoji: "🍓",
+    minutes: 5,
+    ingredients: [
+      { name: "Strawberries", matches: ["strawberr"] },
+      { name: "Greek yogurt", matches: ["yogurt"] },
+      { name: "Oats", matches: ["oat"] },
+    ],
+  },
+];
 
 const $ = (selector) => document.querySelector(selector);
 const grid = $("#items-grid");
 const dialog = $("#add-dialog");
 const form = $("#add-form");
 const toast = $("#toast");
+const shoppingName = $("#shopping-name");
+const shoppingList = $("#shopping-items");
+const nameInput = $("#item-name");
+const suggestionList = $("#item-suggestions");
 let activeFilter = "All";
 let searchTerm = "";
 let toastTimer;
 let openMenuId = null;
+let editingShoppingId = null;
+let pendingShoppingId = null;
+let selectedSuggestion = null;
+let activeSuggestionIndex = -1;
+let visibleSuggestions = [];
+
+function createId() {
+  return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
 
 function localDate(offset = 0) {
   const date = new Date();
@@ -51,6 +112,8 @@ function starterData() {
       value,
       emoji,
     })),
+    shoppingItems: [],
+    activity: [],
     savedTotal: 0,
   };
 }
@@ -60,14 +123,26 @@ function loadState() {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (!stored) return starterData();
     const parsed = JSON.parse(stored);
-    if (!Array.isArray(parsed.items) || !parsed.items.every((item) =>
+    const itemsValid = parsed && Array.isArray(parsed.items) && parsed.items.every((item) =>
       item && typeof item.id === "string" && typeof item.name === "string" &&
       typeof item.expiry === "string" && colors[item.category]
-    )) {
+    );
+    const shoppingValid = parsed.shoppingItems === undefined ||
+      (Array.isArray(parsed.shoppingItems) && parsed.shoppingItems.every((item) =>
+        item && typeof item.id === "string" && typeof item.name === "string" && typeof item.done === "boolean"
+      ));
+    const activityValid = parsed.activity === undefined ||
+      (Array.isArray(parsed.activity) && parsed.activity.every((event) =>
+        event && typeof event.id === "string" && ["used", "removed"].includes(event.action) &&
+        event.item && typeof event.item.name === "string" && typeof event.timestamp === "string"
+      ));
+    if (!itemsValid || !shoppingValid || !activityValid) {
       throw new Error("Saved pantry data is invalid.");
     }
     return {
       items: parsed.items,
+      shoppingItems: parsed.shoppingItems || [],
+      activity: parsed.activity || [],
       savedTotal: Number.isFinite(parsed.savedTotal) ? parsed.savedTotal : 0,
     };
   } catch (error) {
@@ -148,6 +223,108 @@ function renderCard(item) {
     </article>`;
 }
 
+function renderShoppingList() {
+  const sortedItems = [...state.shoppingItems].sort((a, b) =>
+    Number(a.done) - Number(b.done) || a.name.localeCompare(b.name)
+  );
+  const remaining = state.shoppingItems.filter((item) => !item.done).length;
+  const completed = state.shoppingItems.length - remaining;
+  $("#shopping-count").textContent = remaining;
+  $("#shopping-summary").textContent = `(${remaining} to get · ${completed} picked up)`;
+  $("#shopping-empty").hidden = state.shoppingItems.length > 0;
+  shoppingList.innerHTML = sortedItems.map((item) => {
+    if (editingShoppingId === item.id) {
+      return `<div class="shopping-row ${item.done ? "is-done" : ""}" data-shopping-row="${escapeHtml(item.id)}">
+        <button class="shopping-check" type="button" role="checkbox" data-shopping-toggle="${escapeHtml(item.id)}" aria-label="Mark ${escapeHtml(item.name)} ${item.done ? "not bought" : "bought"}" aria-checked="${item.done}">✓</button>
+        <input class="shopping-edit-input" data-shopping-edit-input aria-label="Edit shopping list item" maxlength="45" value="${escapeHtml(item.name)}" />
+        <div class="shopping-actions">
+          <button class="shopping-action" type="button" data-shopping-save="${escapeHtml(item.id)}">Save</button>
+          <button class="shopping-action" type="button" data-shopping-cancel>Cancel</button>
+        </div>
+      </div>`;
+    }
+    return `<div class="shopping-row ${item.done ? "is-done" : ""}" data-shopping-row="${escapeHtml(item.id)}">
+      <button class="shopping-check" type="button" role="checkbox" data-shopping-toggle="${escapeHtml(item.id)}" aria-label="Mark ${escapeHtml(item.name)} ${item.done ? "not bought" : "bought"}" aria-checked="${item.done}">✓</button>
+      <span class="shopping-name">${escapeHtml(item.name)}</span>
+      <div class="shopping-actions">
+        ${item.done ? `<button class="shopping-action add-to-pantry" type="button" data-shopping-to-pantry="${escapeHtml(item.id)}">Add to pantry</button>` : ""}
+        <button class="shopping-action" type="button" data-shopping-edit="${escapeHtml(item.id)}">Edit</button>
+        <button class="shopping-action remove-shopping" type="button" data-shopping-delete="${escapeHtml(item.id)}" aria-label="Remove ${escapeHtml(item.name)}">×</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function getRecipeMatches(recipe) {
+  return recipe.ingredients.map((ingredient) => {
+    const item = state.items.find((pantryItem) => {
+      const name = pantryItem.name.toLowerCase();
+      return ingredient.matches.some((match) => name.includes(match));
+    });
+    return { ...ingredient, item };
+  });
+}
+
+function renderRecipes() {
+  const enoughItems = state.items.length >= 2;
+  $("#recipes-empty").hidden = enoughItems;
+  $("#recipe-grid").hidden = !enoughItems;
+  if (!enoughItems) {
+    $("#recipe-grid").innerHTML = "";
+    return;
+  }
+
+  const rankedRecipes = recipes.map((recipe) => {
+    const ingredients = getRecipeMatches(recipe);
+    const matched = ingredients.filter((ingredient) => ingredient.item);
+    const urgent = matched.filter((ingredient) => daysUntil(ingredient.item.expiry) <= 2);
+    const urgencyScore = urgent.reduce((total, ingredient) =>
+      total + Math.max(0, 3 - daysUntil(ingredient.item.expiry)), 0
+    );
+    return { ...recipe, ingredients, matched, urgent, score: matched.length * 2 + urgencyScore };
+  }).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+
+  $("#recipe-grid").innerHTML = rankedRecipes.map((recipe) => {
+    const have = recipe.matched.map((ingredient) => escapeHtml(ingredient.item.name));
+    const missing = recipe.ingredients.filter((ingredient) => !ingredient.item).map((ingredient) => escapeHtml(ingredient.name));
+    const urgentNames = recipe.urgent.map((ingredient) => escapeHtml(ingredient.item.name));
+    return `<article class="recipe-card">
+      <div class="recipe-card-top">
+        <span class="recipe-emoji" aria-hidden="true">${recipe.emoji}</span>
+        <span class="recipe-time">About ${recipe.minutes} min</span>
+      </div>
+      <h3>${escapeHtml(recipe.name)}</h3>
+      <p class="recipe-fit">${recipe.matched.length} of ${recipe.ingredients.length} ingredients on hand</p>
+      <div class="recipe-ingredients">
+        ${have.length ? `<div class="ingredient-line"><strong>On hand</strong><span>${have.join(", ")}</span></div>` : ""}
+        ${missing.length ? `<div class="ingredient-line missing"><strong>You'll need</strong><span>${missing.join(", ")}</span></div>` : ""}
+      </div>
+      ${urgentNames.length ? `<span class="recipe-urgent">Use soon: ${urgentNames.join(", ")}</span>` : ""}
+    </article>`;
+  }).join("");
+}
+
+function renderActivity() {
+  const recent = state.activity.slice(0, 12);
+  $("#activity-empty").hidden = recent.length > 0;
+  $("#activity-list").hidden = recent.length === 0;
+  $("#activity-list").innerHTML = recent.map((entry) => {
+    const itemName = escapeHtml(entry.item.name);
+    const date = new Date(entry.timestamp);
+    const dateText = Number.isNaN(date.getTime())
+      ? "Recently"
+      : date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const actionText = entry.action === "used" ? "Marked as used" : "Removed from pantry";
+    return `<div class="activity-row ${entry.action === "removed" ? "is-removed" : ""}">
+      <span class="activity-mark" aria-hidden="true">${entry.action === "used" ? "✓" : "↗"}</span>
+      <div class="activity-copy"><strong>${itemName} · ${actionText}</strong><span>${dateText}</span></div>
+      ${entry.undone
+        ? `<span class="activity-undone">Undone</span>`
+        : `<button class="activity-undo" type="button" data-undo="${escapeHtml(entry.id)}">Undo</button>`}
+    </div>`;
+  }).join("");
+}
+
 function render() {
   const visible = getVisibleItems();
   grid.innerHTML = visible.map(renderCard).join("");
@@ -175,54 +352,232 @@ function render() {
     if (countNode) countNode.textContent = count;
     button.classList.toggle("active", button.dataset.filter === activeFilter);
   });
+  renderShoppingList();
+  renderRecipes();
+  renderActivity();
 }
 
-function showToast(message) {
-  toast.textContent = message;
+function showToast(message, action) {
+  toast.replaceChildren();
+  const messageNode = document.createElement("span");
+  messageNode.className = "toast-message";
+  messageNode.textContent = message;
+  toast.append(messageNode);
+  if (action) {
+    const button = document.createElement("button");
+    button.className = "toast-action";
+    button.type = "button";
+    button.textContent = action.label;
+    button.addEventListener("click", action.onClick, { once: true });
+    toast.append(button);
+  }
   toast.classList.add("visible");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("visible"), 2600);
+  toastTimer = setTimeout(() => toast.classList.remove("visible"), 5000);
 }
 
-function openDialog() {
+function setSuggestionsOpen(isOpen) {
+  suggestionList.hidden = !isOpen;
+  nameInput.setAttribute("aria-expanded", String(isOpen));
+  if (!isOpen) {
+    nameInput.removeAttribute("aria-activedescendant");
+    activeSuggestionIndex = -1;
+  }
+}
+
+function getSuggestions(query = "") {
+  const byName = new Map();
+  [...commonItems, ...state.items, ...state.shoppingItems].forEach((item) => {
+    const key = item.name.trim().toLowerCase();
+    if (!byName.has(key)) {
+      byName.set(key, {
+        name: item.name,
+        category: colors[item.category] ? item.category : "Pantry",
+        emoji: item.emoji || categoryEmoji[item.category] || "🥫",
+      });
+    }
+  });
+  const normalizedQuery = query.trim().toLowerCase();
+  return [...byName.values()]
+    .filter((item) => !normalizedQuery || item.name.toLowerCase().includes(normalizedQuery))
+    .sort((a, b) => {
+      const aStarts = a.name.toLowerCase().startsWith(normalizedQuery);
+      const bStarts = b.name.toLowerCase().startsWith(normalizedQuery);
+      return Number(bStarts) - Number(aStarts) || a.name.localeCompare(b.name);
+    })
+    .slice(0, 7);
+}
+
+function renderSuggestions() {
+  const query = nameInput.value.trim();
+  visibleSuggestions = query ? getSuggestions(query) : [];
+  activeSuggestionIndex = -1;
+  if (!visibleSuggestions.length) {
+    suggestionList.innerHTML = "";
+    setSuggestionsOpen(false);
+    return;
+  }
+  suggestionList.innerHTML = visibleSuggestions.map((item, index) => `
+    <button class="suggestion-option" id="suggestion-${index}" type="button" role="option" aria-selected="false" data-suggestion-index="${index}">
+      <span class="suggestion-emoji" aria-hidden="true">${escapeHtml(item.emoji)}</span>
+      <span class="suggestion-copy"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.category)}</span></span>
+      <span class="suggestion-hint">Fill in</span>
+    </button>`).join("");
+  setSuggestionsOpen(true);
+}
+
+function chooseSuggestion(index) {
+  const suggestion = visibleSuggestions[index];
+  if (!suggestion) return;
+  selectedSuggestion = suggestion;
+  nameInput.value = suggestion.name;
+  $("#item-category").value = suggestion.category;
+  suggestionList.querySelectorAll(".suggestion-option").forEach((option) => option.setAttribute("aria-selected", "false"));
+  nameInput.value = suggestion.name;
+  setSuggestionsOpen(false);
+  nameInput.focus();
+}
+
+function openDialog(options = {}) {
   form.reset();
+  selectedSuggestion = null;
+  pendingShoppingId = options.shoppingItemId || null;
   $("#item-expiry").value = localDate(7);
+  if (options.itemName) {
+    nameInput.value = options.itemName;
+    const match = getSuggestions(options.itemName).find((item) => item.name.toLowerCase() === options.itemName.toLowerCase());
+    if (match) {
+      selectedSuggestion = match;
+      $("#item-category").value = match.category;
+    }
+  }
   dialog.showModal();
-  $("#item-name").focus();
+  nameInput.focus();
+  renderSuggestions();
 }
 
 function closeDialog() {
   dialog.close();
 }
 
-$("#open-add").addEventListener("click", openDialog);
-$("#empty-add").addEventListener("click", openDialog);
-$("#close-dialog").addEventListener("click", closeDialog);
-$("#cancel-dialog").addEventListener("click", closeDialog);
-dialog.addEventListener("click", (event) => {
-  if (event.target === dialog) closeDialog();
-});
+function getItemById(id) {
+  return state.items.find((item) => item.id === id);
+}
 
-form.addEventListener("submit", (event) => {
+function recordPantryAction(item, action) {
+  state.items = state.items.filter((entry) => entry.id !== item.id);
+  if (action === "used") {
+    state.savedTotal = Number((state.savedTotal + (Number(item.value) || 0)).toFixed(2));
+  }
+  const activity = {
+    id: createId(),
+    action,
+    item: { ...item },
+    timestamp: new Date().toISOString(),
+    undone: false,
+  };
+  state.activity.unshift(activity);
+  state.activity = state.activity.slice(0, 40);
+  openMenuId = null;
+  persist();
+  render();
+  const message = action === "used" ? `${item.name} put to good use.` : `${item.name} removed from your pantry.`;
+  showToast(message, { label: "Undo", onClick: () => undoActivity(activity.id) });
+}
+
+function undoActivity(id) {
+  const activity = state.activity.find((entry) => entry.id === id);
+  if (!activity || activity.undone) return;
+  if (state.items.some((item) => item.id === activity.item.id)) {
+    showToast(`${activity.item.name} is already in your pantry.`);
+    return;
+  }
+  state.items.push({ ...activity.item });
+  if (activity.action === "used") {
+    state.savedTotal = Number(Math.max(0, state.savedTotal - (Number(activity.item.value) || 0)).toFixed(2));
+  }
+  activity.undone = true;
+  persist();
+  render();
+  showToast(`${activity.item.name} restored to your pantry.`);
+}
+
+function savePantryItem(event) {
   event.preventDefault();
   const data = new FormData(form);
   const name = String(data.get("name")).trim();
   const category = String(data.get("category"));
   const expiry = String(data.get("expiry"));
-  if (!name || !colors[category] || !expiry || daysUntil(expiry) < -365) return;
-  state.items.push({
-    id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+  if (!name || !colors[category] || !expiry) return;
+  const item = {
+    id: createId(),
     name,
     category,
     quantity: String(data.get("quantity")).trim(),
     expiry,
     value: Math.max(0, Number(data.get("value")) || 0),
-    emoji: categoryEmoji[category],
-  });
+    emoji: selectedSuggestion && selectedSuggestion.name.toLowerCase() === name.toLowerCase()
+      ? selectedSuggestion.emoji
+      : categoryEmoji[category],
+  };
+  state.items.push(item);
+  if (pendingShoppingId) {
+    state.shoppingItems = state.shoppingItems.filter((entry) => entry.id !== pendingShoppingId);
+  }
+  pendingShoppingId = null;
   persist();
   render();
   closeDialog();
   showToast(`${name} added to your pantry.`);
+}
+
+$("#open-add").addEventListener("click", () => openDialog());
+$("#empty-add").addEventListener("click", () => openDialog());
+$("#close-dialog").addEventListener("click", closeDialog);
+$("#cancel-dialog").addEventListener("click", closeDialog);
+dialog.addEventListener("click", (event) => {
+  if (event.target === dialog) closeDialog();
+});
+dialog.addEventListener("close", () => setSuggestionsOpen(false));
+form.addEventListener("submit", savePantryItem);
+
+nameInput.addEventListener("input", () => {
+  if (selectedSuggestion && selectedSuggestion.name.toLowerCase() !== nameInput.value.trim().toLowerCase()) {
+    selectedSuggestion = null;
+  }
+  renderSuggestions();
+});
+nameInput.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowDown" && visibleSuggestions.length) {
+    event.preventDefault();
+    activeSuggestionIndex = (activeSuggestionIndex + 1) % visibleSuggestions.length;
+  } else if (event.key === "ArrowUp" && visibleSuggestions.length) {
+    event.preventDefault();
+    activeSuggestionIndex = activeSuggestionIndex <= 0 ? visibleSuggestions.length - 1 : activeSuggestionIndex - 1;
+  } else if (event.key === "Enter" && !suggestionList.hidden) {
+    event.preventDefault();
+    chooseSuggestion(activeSuggestionIndex < 0 ? 0 : activeSuggestionIndex);
+    return;
+  } else if (event.key === "Escape" && !suggestionList.hidden) {
+    event.preventDefault();
+    setSuggestionsOpen(false);
+    return;
+  } else {
+    return;
+  }
+  suggestionList.querySelectorAll(".suggestion-option").forEach((option, index) => {
+    const isActive = index === activeSuggestionIndex;
+    option.classList.toggle("active", isActive);
+    option.setAttribute("aria-selected", String(isActive));
+  });
+  nameInput.setAttribute("aria-activedescendant", `suggestion-${activeSuggestionIndex}`);
+});
+suggestionList.addEventListener("pointerdown", (event) => {
+  const option = event.target.closest("[data-suggestion-index]");
+  if (option) {
+    event.preventDefault();
+    chooseSuggestion(Number(option.dataset.suggestionIndex));
+  }
 });
 
 $("#filter-tabs").addEventListener("click", (event) => {
@@ -242,25 +597,14 @@ $("#search-input").addEventListener("input", (event) => {
 grid.addEventListener("click", (event) => {
   const usedButton = event.target.closest("[data-used]");
   if (usedButton) {
-    const item = state.items.find((entry) => entry.id === usedButton.dataset.used);
-    if (!item) return;
-    state.items = state.items.filter((entry) => entry.id !== item.id);
-    state.savedTotal += Number(item.value) || 0;
-    openMenuId = null;
-    persist();
-    render();
-    showToast(`Nice! ${item.name} put to good use.`);
+    const item = getItemById(usedButton.dataset.used);
+    if (item) recordPantryAction(item, "used");
     return;
   }
   const deleteButton = event.target.closest("[data-delete]");
   if (deleteButton) {
-    const item = state.items.find((entry) => entry.id === deleteButton.dataset.delete);
-    if (!item) return;
-    state.items = state.items.filter((entry) => entry.id !== item.id);
-    openMenuId = null;
-    persist();
-    render();
-    showToast(`${item.name} removed from your pantry.`);
+    const item = getItemById(deleteButton.dataset.delete);
+    if (item) recordPantryAction(item, "removed");
     return;
   }
   const menuButton = event.target.closest("[data-menu]");
@@ -270,10 +614,101 @@ grid.addEventListener("click", (event) => {
   }
 });
 
+$("#shopping-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = shoppingName.value.trim();
+  if (!name) return;
+  if (state.shoppingItems.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
+    showToast(`${name} is already on your list.`);
+    return;
+  }
+  state.shoppingItems.push({ id: createId(), name, done: false });
+  shoppingName.value = "";
+  persist();
+  render();
+  shoppingName.focus();
+  showToast(`${name} added to your list.`);
+});
+
+shoppingList.addEventListener("click", (event) => {
+  const toggleButton = event.target.closest("[data-shopping-toggle]");
+  if (toggleButton) {
+    const item = state.shoppingItems.find((entry) => entry.id === toggleButton.dataset.shoppingToggle);
+    if (!item) return;
+    item.done = !item.done;
+    persist();
+    render();
+    return;
+  }
+  const deleteButton = event.target.closest("[data-shopping-delete]");
+  if (deleteButton) {
+    const item = state.shoppingItems.find((entry) => entry.id === deleteButton.dataset.shoppingDelete);
+    if (!item) return;
+    state.shoppingItems = state.shoppingItems.filter((entry) => entry.id !== item.id);
+    persist();
+    render();
+    showToast(`${item.name} removed from your list.`);
+    return;
+  }
+  const editButton = event.target.closest("[data-shopping-edit]");
+  if (editButton) {
+    editingShoppingId = editButton.dataset.shoppingEdit;
+    renderShoppingList();
+    shoppingList.querySelector("[data-shopping-edit-input]")?.focus();
+    return;
+  }
+  if (event.target.closest("[data-shopping-cancel]")) {
+    editingShoppingId = null;
+    renderShoppingList();
+    return;
+  }
+  const saveButton = event.target.closest("[data-shopping-save]");
+  if (saveButton) {
+    const input = shoppingList.querySelector("[data-shopping-edit-input]");
+    const item = state.shoppingItems.find((entry) => entry.id === saveButton.dataset.shoppingSave);
+    const name = input ? input.value.trim() : "";
+    if (!item || !name) {
+      showToast("Add a name before saving.");
+      return;
+    }
+    item.name = name;
+    editingShoppingId = null;
+    persist();
+    render();
+    showToast("Shopping list updated.");
+    return;
+  }
+  const addButton = event.target.closest("[data-shopping-to-pantry]");
+  if (addButton) {
+    const item = state.shoppingItems.find((entry) => entry.id === addButton.dataset.shoppingToPantry);
+    if (item) openDialog({ itemName: item.name, shoppingItemId: item.id });
+  }
+});
+
+shoppingList.addEventListener("keydown", (event) => {
+  if (event.target.matches("[data-shopping-edit-input]")) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      shoppingList.querySelector("[data-shopping-save]")?.click();
+    } else if (event.key === "Escape") {
+      editingShoppingId = null;
+      renderShoppingList();
+    }
+  }
+});
+
+$("#activity-list").addEventListener("click", (event) => {
+  const undoButton = event.target.closest("[data-undo]");
+  if (undoButton) undoActivity(undoButton.dataset.undo);
+});
+
 document.addEventListener("click", (event) => {
   if (openMenuId && !event.target.closest(".item-menu-wrap")) {
     openMenuId = null;
     render();
+  }
+  if (!event.target.closest(".autocomplete-wrap") && !suggestionList.hidden) {
+    setSuggestionsOpen(false);
   }
 });
 
@@ -286,6 +721,13 @@ document.addEventListener("keydown", (event) => {
     openMenuId = null;
     render();
   }
+});
+
+document.querySelectorAll("[data-nav]").forEach((link) => {
+  link.addEventListener("click", () => {
+    document.querySelectorAll("[data-nav]").forEach((navLink) => navLink.classList.remove("active"));
+    link.classList.add("active");
+  });
 });
 
 $("#today-label").textContent = new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });

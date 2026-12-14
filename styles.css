@@ -220,3 +220,99 @@ h2 { margin: 5px 0 0; font: 700 20px var(--font-display); letter-spacing: -.65px
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+.feature-section { margin-top: 43px; padding-top: 27px; border-top: 1px solid #e7eae3; }
+.feature-heading { align-items: flex-end; }
+.section-subtitle, .activity-caption { margin-left: 6px; color: #9aa198; font: 500 10px var(--font-body); letter-spacing: 0; }
+.feature-intro { margin: 8px 0 17px; color: #879087; font-size: 10px; }
+.shopping-form { display: flex; gap: 8px; margin: 16px 0 12px; }
+.shopping-form input, .shopping-edit-input { min-width: 0; height: 38px; padding: 0 11px; border: 1px solid #e2e7df; border-radius: 6px; outline: 0; background: #fff; color: #344139; font-size: 10px; }
+.shopping-form input { flex: 1; }
+.shopping-form input:focus, .shopping-edit-input:focus { border-color: #80a889; box-shadow: 0 0 0 3px #eaf3eb; }
+.shopping-form input::placeholder { color: #a8aea7; }
+.shopping-form .primary-button { min-height: 38px; }
+.shopping-list, .activity-list { display: grid; gap: 7px; }
+.shopping-row { display: flex; min-height: 52px; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #e9ece5; border-radius: 7px; background: #fff; }
+.shopping-check { display: grid; width: 18px; height: 18px; flex: 0 0 auto; place-items: center; border: 1px solid #d5ddd3; border-radius: 5px; background: #fff; color: transparent; font-size: 12px; }
+.shopping-check[aria-checked="true"] { border-color: #78a07d; background: #edf4ed; color: #4d8059; }
+.shopping-name { flex: 1; overflow-wrap: anywhere; color: #48554a; font-size: 11px; }
+.shopping-row.is-done .shopping-name { color: #a0a69e; text-decoration: line-through; }
+.shopping-edit-input { flex: 1; height: 31px; }
+.shopping-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 5px; }
+.shopping-action { min-height: 28px; padding: 0 8px; border: 1px solid #e7ebe4; border-radius: 5px; background: #fff; color: #7d877d; font-size: 9px; }
+.shopping-action:hover { background: #f5f7f2; color: #4f7554; }
+.shopping-action.add-to-pantry { border-color: #e0eade; background: #f4f8f2; color: #50805a; font-weight: 600; }
+.shopping-action.remove-shopping { border-color: transparent; color: #ad6d60; }
+.shopping-action.remove-shopping:hover { border-color: #f0dfda; background: #fcf4f1; }
+.feature-empty { display: flex; min-height: 76px; align-items: center; justify-content: center; gap: 10px; padding: 18px; border: 1px dashed #dfe5dc; border-radius: 8px; background: #fafbf8; color: #8c958c; text-align: center; }
+.feature-empty > span { font-size: 20px; }
+.feature-empty p { margin: 0; font-size: 10px; line-height: 1.5; }
+.recipe-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+.recipe-card { min-width: 0; padding: 14px; border: 1px solid #e9ece5; border-radius: 8px; background: #fff; }
+.recipe-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.recipe-emoji { font-size: 24px; }
+.recipe-time { padding: 4px 6px; border-radius: 4px; background: #f3f5ef; color: #859083; font-size: 8px; white-space: nowrap; }
+.recipe-card h3 { margin: 10px 0 4px; font: 700 12px var(--font-display); }
+.recipe-fit { margin: 0; color: #969e95; font-size: 9px; }
+.recipe-ingredients { display: grid; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #f0f1ee; }
+.ingredient-line { display: flex; align-items: flex-start; gap: 5px; color: #728072; font-size: 8px; line-height: 1.45; }
+.ingredient-line strong { flex: 0 0 46px; color: #9aa198; font-size: 7px; letter-spacing: .45px; text-transform: uppercase; }
+.ingredient-line.missing { color: #aa8b6b; }
+.recipe-urgent { display: inline-flex; margin-top: 10px; padding: 4px 6px; border-radius: 4px; background: #fbf3e7; color: #a87b3e; font-size: 8px; }
+.activity-section { margin-bottom: 15px; }
+.activity-caption { margin: 0; font-size: 9px; }
+.activity-row { display: flex; min-height: 54px; align-items: center; gap: 11px; padding: 8px 10px; border: 1px solid #e9ece5; border-radius: 7px; background: #fff; }
+.activity-mark { display: grid; width: 27px; height: 27px; flex: 0 0 auto; place-items: center; border-radius: 7px; background: #edf4ed; color: #5b885f; font-size: 12px; }
+.activity-row.is-removed .activity-mark { background: #fbf0eb; color: #b67462; }
+.activity-copy { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.activity-copy strong { overflow: hidden; color: #4a574d; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.activity-copy span { color: #9aa198; font-size: 8px; }
+.activity-undo { min-height: 27px; padding: 0 9px; border: 1px solid #e3ebe1; border-radius: 5px; background: #f7faf6; color: #54805a; font-size: 9px; font-weight: 600; }
+.activity-undo:hover { background: #edf5ec; }
+.activity-undone { padding: 4px 7px; border-radius: 4px; background: #f3f4f0; color: #979e95; font-size: 8px; }
+.autocomplete-wrap { position: relative; margin-bottom: 16px; }
+#item-name { margin-bottom: 0; }
+.suggestion-list { position: absolute; z-index: 4; top: calc(100% + 4px); right: 0; left: 0; max-height: 205px; overflow-y: auto; padding: 4px; border: 1px solid #e2e8df; border-radius: 7px; background: #fff; box-shadow: 0 10px 22px #25342d1a; }
+.suggestion-option { display: flex; width: 100%; align-items: center; gap: 9px; padding: 8px; border: 0; border-radius: 5px; background: #fff; color: #47544a; text-align: left; }
+.suggestion-option:hover, .suggestion-option.active { background: #f0f5ef; }
+.suggestion-emoji { width: 23px; text-align: center; font-size: 16px; }
+.suggestion-copy { display: grid; flex: 1; gap: 2px; }
+.suggestion-copy strong { font-size: 10px; font-weight: 600; }
+.suggestion-copy span { color: #9aa198; font-size: 8px; }
+.suggestion-hint { color: #a1a99f; font-size: 8px; }
+.toast { display: flex; align-items: center; gap: 13px; pointer-events: none; }
+.toast.visible { pointer-events: auto; }
+.toast-message { flex: 1; }
+.toast-action { padding: 4px 0; border: 0; background: transparent; color: #39754f; font-size: 10px; font-weight: 700; }
+.toast-action:hover { text-decoration: underline; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+.feature-empty[hidden] { display: none; }
+
+@media (max-width: 1100px) {
+  .recipe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .sidebar-label, .sidebar-tip, .profile-copy, .more-button { display: none; }
+  .main-nav { position: fixed; z-index: 4; right: 0; bottom: 0; left: 0; display: flex; height: 62px; align-items: stretch; justify-content: space-around; gap: 0; padding: 4px 6px max(4px, env(safe-area-inset-bottom)); border-top: 1px solid #e8ebe4; background: #fff; box-shadow: 0 -5px 16px #2c44230a; }
+  .nav-link { position: relative; min-width: 0; min-height: 48px; flex: 1; flex-direction: column; justify-content: center; gap: 3px; padding: 3px 1px; border-radius: 6px; font-size: 8px; }
+  .nav-link svg { width: 16px; height: 16px; }
+  .nav-link.active::before { display: none; }
+  .nav-count { position: absolute; top: 0; left: calc(50% + 9px); display: grid; min-width: 13px; height: 13px; place-items: center; padding: 0 3px; border-radius: 8px; background: #f0f4ee; font-size: 7px; }
+  .main-content { padding-bottom: 86px; }
+  .shopping-row { gap: 7px; padding: 7px; }
+  .shopping-action { padding: 0 6px; font-size: 8px; }
+  .activity-caption { max-width: 118px; text-align: right; line-height: 1.4; }
+}
+@media (max-width: 520px) {
+  .shopping-form { gap: 6px; }
+  .shopping-form .primary-button { gap: 4px; padding: 0 9px; font-size: 9px; }
+  .shopping-actions { gap: 3px; }
+  .shopping-action { min-height: 26px; padding: 0 5px; font-size: 7px; }
+  .recipe-grid { grid-template-columns: 1fr; }
+  .recipe-card { padding: 12px; }
+  .feature-heading .sort-label { font-size: 7px; }
+  .activity-row { gap: 7px; padding: 7px; }
+  .activity-copy strong { font-size: 9px; }
+  .feature-section { margin-top: 32px; padding-top: 21px; }
+}
